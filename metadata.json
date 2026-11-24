@@ -1,0 +1,6 @@
+{
+  "name": "EagleMira Noti-Vault",
+  "description": "All-app notification history vault with local Room storage, encrypted cross-device snapshot backups, Dynamic Liquid Glass UI, Android 13 support, and advanced privacy controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
