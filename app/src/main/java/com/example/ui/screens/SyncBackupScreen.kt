@@ -1,7 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -33,21 +36,18 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnhancedEncryption
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -70,18 +70,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.backup.DriveSnapshotInfo
+import com.example.ui.components.BrandHeader
 import com.example.ui.components.GlassStatusBadge
+import com.example.ui.components.LiquidGlassButton
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassDialog
+import com.example.ui.components.LiquidGlassOutlinedButton
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.viewmodel.VaultUiState
+import com.example.ui.viewmodel.SyncUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun SyncBackupScreen(
-    uiState: VaultUiState,
+    uiState: SyncUiState,
     bottomContentPadding: Dp,
     onConnectGoogleAccount: () -> Unit,
     onDisconnectGoogleAccount: () -> Unit,
@@ -97,7 +101,8 @@ fun SyncBackupScreen(
     onSubmitImportPassphrase: (passphrase: String) -> Unit,
     onCancelImportPassphrase: () -> Unit,
     onUpdateDeviceLabel: (String) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val glass = LocalLiquidGlass.current
     val clipboard = LocalClipboardManager.current
@@ -105,12 +110,14 @@ fun SyncBackupScreen(
     var showLocalExportPassphraseDialog by remember { mutableStateOf(false) }
     var showDriveExportPassphraseDialog by remember { mutableStateOf(false) }
     var showDeviceRenameDialog by remember { mutableStateOf(false) }
+    var showSetupGuideExpanded by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
@@ -119,166 +126,158 @@ fun SyncBackupScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = 14.dp,
-                bottom = bottomContentPadding + 24.dp
+                bottom = bottomContentPadding + 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(key = "sync_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.sync_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = glass.textPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.sync_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.textSecondary
-                    )
-                }
+            item(key = "sync_header", contentType = "header") {
+                BrandHeader(
+                    subtitleTag = stringResource(R.string.sync_subtitle)
+                )
             }
 
-            // Hero Artwork + Vault Telemetry
-            item(key = "vault_hero") {
+            // Frosted Glass Vault Telemetry Card (keeps the majestic eagle visible underneath)
+            item(key = "vault_hero", contentType = "vault_hero") {
                 LiquidGlassCard(
                     elevated = true,
-                    contentPadding = PaddingValues(0.dp),
+                    accentBorderColor = glass.accentGold.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(152.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_vault_hero),
-                            contentDescription = "Cross-Device Vault Banner",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            glass.backdropBase.copy(alpha = 0.88f)
-                                        )
-                                    )
-                                )
-                        )
                         Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        1.dp,
+                                        glass.accentGold.copy(alpha = 0.6f),
+                                        RoundedCornerShape(14.dp)
+                                    )
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_launcher_art),
+                                    contentDescription = "EagleMira Vault Emblem",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             Column {
                                 Text(
                                     text = "Local Room Vault",
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White
+                                    color = glass.textPrimary
                                 )
                                 Text(
-                                    text = "${uiState.totalCount} records • ${uiState.appSummaries.size} apps indexed",
+                                    text = "${uiState.totalCount} records • ${uiState.appSummaryCount} apps indexed",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.84f)
+                                    color = glass.textSecondary
                                 )
                             }
-                            GlassStatusBadge(
-                                label = "AES-256-GCM",
-                                color = glass.accentCyan,
-                                icon = Icons.Filled.EnhancedEncryption
+                        }
+                        GlassStatusBadge(
+                            label = "AES-256-GCM",
+                            color = glass.accentCyan,
+                            icon = Icons.Filled.EnhancedEncryption
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Devices,
+                                contentDescription = null,
+                                tint = glass.accentGold
+                            )
+                            Column {
+                                Text(
+                                    text = "Device Sync Identity",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = glass.textSecondary
+                                )
+                                Text(
+                                    text = uiState.deviceSyncName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = glass.textPrimary
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showDeviceRenameDialog = true },
+                            modifier = Modifier.testTag("edit_device_label_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Edit device name",
+                                tint = glass.accentCyan
                             )
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Devices,
-                                    contentDescription = null,
-                                    tint = glass.accentIndigo
-                                )
-                                Column {
-                                    Text(
-                                        text = "Device Sync Identity",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = glass.textSecondary
-                                    )
-                                    Text(
-                                        text = uiState.privacySettings.deviceSyncName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = glass.textPrimary
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { showDeviceRenameDialog = true },
-                                modifier = Modifier.testTag("edit_device_label_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Edit device name",
-                                    tint = glass.accentCyan
-                                )
-                            }
-                        }
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                        val lastDriveText = if (uiState.privacySettings.lastDriveBackupTimestamp > 0L) {
+                    val lastDriveText = remember(
+                        uiState.lastDriveBackupTimestamp,
+                        uiState.lastBackupTimestamp,
+                        uiState.lastBackupCount
+                    ) {
+                        if (uiState.lastDriveBackupTimestamp > 0L) {
                             val formatted = SimpleDateFormat(
                                 "MMM d, yyyy • HH:mm",
                                 Locale.getDefault()
-                            ).format(Date(uiState.privacySettings.lastDriveBackupTimestamp))
+                            ).format(Date(uiState.lastDriveBackupTimestamp))
                             "Last Google Drive sync: $formatted"
-                        } else if (uiState.privacySettings.lastBackupTimestamp > 0L) {
+                        } else if (uiState.lastBackupTimestamp > 0L) {
                             val formatted = SimpleDateFormat(
                                 "MMM d, yyyy • HH:mm",
                                 Locale.getDefault()
-                            ).format(Date(uiState.privacySettings.lastBackupTimestamp))
-                            "Last local snapshot: $formatted (${uiState.privacySettings.lastBackupCount} alerts)"
+                            ).format(Date(uiState.lastBackupTimestamp))
+                            "Last local snapshot: $formatted (${uiState.lastBackupCount} alerts)"
                         } else {
                             "No cloud or local backup exported yet."
                         }
+                    }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CloudDone,
-                                contentDescription = null,
-                                tint = glass.textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = lastDriveText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = glass.textSecondary
-                            )
-                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDone,
+                            contentDescription = null,
+                            tint = glass.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = lastDriveText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glass.textSecondary
+                        )
                     }
                 }
             }
 
             // Google Drive OAuth Cloud Sync Card
-            item(key = "google_drive_card") {
-                val signedInEmail = uiState.privacySettings.googleAccountEmail
+            item(key = "google_drive_card", contentType = "drive_card") {
+                val signedInEmail = uiState.googleAccountEmail
                 LiquidGlassCard(
                     elevated = true,
                     accentBorderColor = if (signedInEmail != null) glass.accentCyan else glass.accentIndigo,
@@ -307,7 +306,7 @@ fun SyncBackupScreen(
                                     color = glass.textPrimary
                                 )
                                 Text(
-                                    text = signedInEmail ?: "Sign in & authorize Drive to sync across devices",
+                                    text = signedInEmail ?: "Authorize Drive to back up & restore across devices",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = glass.textSecondary,
                                     maxLines = 1,
@@ -323,20 +322,24 @@ fun SyncBackupScreen(
                                 accentColor = glass.statusDanger,
                                 onClick = onDisconnectGoogleAccount
                             )
+                        } else {
+                            LiquidGlassPill(
+                                text = "OAuth Info",
+                                selected = showSetupGuideExpanded,
+                                leadingIcon = Icons.Filled.Info,
+                                accentColor = glass.accentGold,
+                                onClick = { showSetupGuideExpanded = !showSetupGuideExpanded }
+                            )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     if (signedInEmail == null) {
-                        Button(
+                        LiquidGlassButton(
                             onClick = onConnectGoogleAccount,
                             enabled = !uiState.isBackupBusy,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = glass.accentCyan,
-                                contentColor = Color(0xFF050A18)
-                            ),
-                            shape = RoundedCornerShape(16.dp),
+                            accentColor = glass.accentCyan,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("connect_google_drive_button")
@@ -345,7 +348,7 @@ fun SyncBackupScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color(0xFF050A18)
+                                    color = if (glass.isDark) Color(0xFF040914) else Color.White
                                 )
                             } else {
                                 Icon(
@@ -361,14 +364,10 @@ fun SyncBackupScreen(
                             )
                         }
                     } else {
-                        Button(
+                        LiquidGlassButton(
                             onClick = { showDriveExportPassphraseDialog = true },
                             enabled = !uiState.isBackupBusy,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = glass.accentCyan,
-                                contentColor = Color(0xFF050A18)
-                            ),
-                            shape = RoundedCornerShape(16.dp),
+                            accentColor = glass.accentCyan,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("drive_backup_encrypted_button")
@@ -377,7 +376,7 @@ fun SyncBackupScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color(0xFF050A18)
+                                    color = if (glass.isDark) Color(0xFF040914) else Color.White
                                 )
                             } else {
                                 Icon(
@@ -399,10 +398,10 @@ fun SyncBackupScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedButton(
+                            LiquidGlassOutlinedButton(
                                 onClick = onDriveBackupPlain,
                                 enabled = !uiState.isBackupBusy,
-                                shape = RoundedCornerShape(16.dp),
+                                accentColor = glass.accentIndigo,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
@@ -415,10 +414,10 @@ fun SyncBackupScreen(
                                 Text("JSON Sync", color = glass.textPrimary)
                             }
 
-                            OutlinedButton(
+                            LiquidGlassOutlinedButton(
                                 onClick = onRefreshDriveSnapshots,
                                 enabled = !uiState.isBackupBusy,
-                                shape = RoundedCornerShape(16.dp),
+                                accentColor = glass.accentCyan,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
@@ -433,69 +432,84 @@ fun SyncBackupScreen(
                         }
                     }
 
-                    if (uiState.driveDeveloperErrorHint != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        LiquidGlassCard(
-                            accentBorderColor = glass.statusWarning,
-                            contentPadding = PaddingValues(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    AnimatedVisibility(
+                        visible = uiState.driveDeveloperErrorHint != null || showSetupGuideExpanded
+                    ) {
+                        Column {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            LiquidGlassCard(
+                                accentBorderColor = if (uiState.driveDeveloperErrorHint != null) {
+                                    glass.statusWarning
+                                } else {
+                                    glass.accentCyan
+                                },
+                                contentPadding = PaddingValues(12.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.WarningAmber,
-                                    contentDescription = null,
-                                    tint = glass.statusWarning,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Sideloaded APK OAuth Setup",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = glass.statusWarning
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = uiState.driveDeveloperErrorHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = glass.textSecondary
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Package: ${uiState.appPackageName}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = glass.textPrimary
-                            )
-                            val sha1 = uiState.signingSha1
-                            if (!sha1.isNullOrBlank()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = "SHA-1: $sha1",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = glass.accentCyan,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                    Icon(
+                                        imageVector = if (uiState.driveDeveloperErrorHint != null) {
+                                            Icons.Filled.WarningAmber
+                                        } else {
+                                            Icons.Filled.Info
+                                        },
+                                        contentDescription = null,
+                                        tint = if (uiState.driveDeveloperErrorHint != null) {
+                                            glass.statusWarning
+                                        } else {
+                                            glass.accentCyan
+                                        },
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    IconButton(
-                                        onClick = {
+                                    Text(
+                                        text = "Google Cloud Console OAuth Checklist",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (uiState.driveDeveloperErrorHint != null) {
+                                            glass.statusWarning
+                                        } else {
+                                            glass.accentCyan
+                                        }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = uiState.driveDeveloperErrorHint
+                                        ?: "For sideloaded APKs, register an Android OAuth 2.0 Client ID in project gen-lang-client-0646354484 (661102762168), enable Google Drive API, and add your Gmail under Test Users.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glass.textSecondary
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                FingerprintCopyRow(
+                                    label = "Package",
+                                    value = uiState.appPackageName,
+                                    onCopy = {
+                                        clipboard.setText(AnnotatedString(uiState.appPackageName))
+                                        onShowMessage("Package name copied.")
+                                    }
+                                )
+                                uiState.signingSha1?.takeIf { it.isNotBlank() }?.let { sha1 ->
+                                    FingerprintCopyRow(
+                                        label = "SHA-1",
+                                        value = sha1,
+                                        onCopy = {
                                             clipboard.setText(AnnotatedString(sha1))
                                             onShowMessage("Signing SHA-1 copied.")
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ContentCopy,
-                                            contentDescription = "Copy SHA-1",
-                                            tint = glass.accentCyan,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    )
+                                }
+                                uiState.signingSha256?.takeIf { it.isNotBlank() }?.let { sha256 ->
+                                    FingerprintCopyRow(
+                                        label = "SHA-256",
+                                        value = sha256,
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(sha256))
+                                            onShowMessage("Signing SHA-256 copied.")
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -505,15 +519,19 @@ fun SyncBackupScreen(
 
             // Cloud Snapshots List (when loaded)
             if (uiState.driveSnapshots.isNotEmpty()) {
-                item(key = "drive_snapshots_header") {
+                item(key = "drive_snapshots_header", contentType = "section_header") {
                     Text(
                         text = "Google Drive Snapshots",
                         style = MaterialTheme.typography.labelLarge,
-                        color = glass.accentCyan,
+                        color = glass.accentGold,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 }
-                items(uiState.driveSnapshots, key = { it.id }) { snapshot ->
+                items(
+                    items = uiState.driveSnapshots,
+                    key = { it.id },
+                    contentType = { "drive_snapshot" }
+                ) { snapshot ->
                     LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -551,7 +569,7 @@ fun SyncBackupScreen(
             }
 
             // Offline Local / Storage Access Framework Companion Card
-            item(key = "export_card") {
+            item(key = "export_card", contentType = "export_card") {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -568,10 +586,10 @@ fun SyncBackupScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    OutlinedButton(
+                    LiquidGlassOutlinedButton(
                         onClick = { showLocalExportPassphraseDialog = true },
                         enabled = !uiState.isBackupBusy,
-                        shape = RoundedCornerShape(16.dp),
+                        accentColor = glass.accentCyan,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("export_encrypted_button")
@@ -595,10 +613,10 @@ fun SyncBackupScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        LiquidGlassOutlinedButton(
                             onClick = onExportPlainJsonRequested,
                             enabled = !uiState.isBackupBusy,
-                            shape = RoundedCornerShape(16.dp),
+                            accentColor = glass.accentIndigo,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("export_json_button")
@@ -616,10 +634,10 @@ fun SyncBackupScreen(
                             )
                         }
 
-                        OutlinedButton(
+                        LiquidGlassOutlinedButton(
                             onClick = onImportSnapshotRequested,
                             enabled = !uiState.isBackupBusy,
-                            shape = RoundedCornerShape(16.dp),
+                            accentColor = glass.accentViolet,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("import_snapshot_button")
@@ -659,7 +677,7 @@ fun SyncBackupScreen(
         PassphraseSetupDialog(
             title = "Encrypt Local Snapshot",
             subtitle = "Enter a passphrase (min 6 characters) to encrypt this .notivault file with AES-256-GCM.",
-            confirmLabel = "Choose Save Location",
+            confirmLabel = "Choose Location",
             onConfirm = { pass ->
                 showLocalExportPassphraseDialog = false
                 onExportEncryptedRequested(pass)
@@ -687,23 +705,15 @@ fun SyncBackupScreen(
     }
 
     if (showDeviceRenameDialog) {
-        var deviceName by remember(uiState.privacySettings.deviceSyncName) {
-            mutableStateOf(uiState.privacySettings.deviceSyncName)
+        var deviceName by remember(uiState.deviceSyncName) {
+            mutableStateOf(uiState.deviceSyncName)
         }
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showDeviceRenameDialog = false },
-            title = { Text("Device Sync Label") },
-            text = {
-                OutlinedTextField(
-                    value = deviceName,
-                    onValueChange = { deviceName = it },
-                    label = { Text("Label (e.g. Infinix Hot 40 Pro)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
+            title = "Device Sync Label",
+            subtitle = "Identify alerts backed up from this device.",
             confirmButton = {
-                Button(
+                LiquidGlassButton(
                     onClick = {
                         onUpdateDeviceLabel(deviceName)
                         showDeviceRenameDialog = false
@@ -714,11 +724,60 @@ fun SyncBackupScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeviceRenameDialog = false }) {
-                    Text("Cancel")
+                LiquidGlassOutlinedButton(onClick = { showDeviceRenameDialog = false }) {
+                    Text("Cancel", color = glass.textPrimary)
                 }
             }
+        ) {
+            val fieldBorderUnfocused = if (glass.isDark) glass.glassBorderHighlight else glass.accentCyan.copy(alpha = 0.48f)
+            OutlinedTextField(
+                value = deviceName,
+                onValueChange = { deviceName = it },
+                label = { Text("Label (e.g. Infinix Hot 40 Pro)") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = glass.accentCyan,
+                    unfocusedBorderColor = fieldBorderUnfocused,
+                    focusedLabelColor = glass.accentCyan,
+                    unfocusedLabelColor = glass.textSecondary,
+                    cursorColor = glass.accentCyan,
+                    focusedTextColor = glass.textPrimary,
+                    unfocusedTextColor = glass.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun FingerprintCopyRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit
+) {
+    val glass = LocalLiquidGlass.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = "$label: $value",
+            style = MaterialTheme.typography.labelSmall,
+            color = glass.accentCyan,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        IconButton(onClick = onCopy) {
+            Icon(
+                imageVector = Icons.Filled.ContentCopy,
+                contentDescription = "Copy $label",
+                tint = glass.accentCyan,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
@@ -730,36 +789,17 @@ private fun PassphraseSetupDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val glass = LocalLiquidGlass.current
     var passphrase by remember { mutableStateOf("") }
     var confirmPassphrase by remember { mutableStateOf("") }
     val valid = passphrase.length >= 6 && passphrase == confirmPassphrase
 
-    AlertDialog(
+    LiquidGlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
-                    label = { Text("Passphrase") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = confirmPassphrase,
-                    onValueChange = { confirmPassphrase = it },
-                    label = { Text("Confirm Passphrase") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
+        title = title,
+        subtitle = subtitle,
         confirmButton = {
-            Button(
+            LiquidGlassButton(
                 onClick = { onConfirm(passphrase) },
                 enabled = valid
             ) {
@@ -773,9 +813,49 @@ private fun PassphraseSetupDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            LiquidGlassOutlinedButton(onClick = onDismiss) {
+                Text("Cancel", color = glass.textPrimary)
+            }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val fieldBorderUnfocused = if (glass.isDark) glass.glassBorderHighlight else glass.accentCyan.copy(alpha = 0.48f)
+            OutlinedTextField(
+                value = passphrase,
+                onValueChange = { passphrase = it },
+                label = { Text("Passphrase") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = glass.accentCyan,
+                    unfocusedBorderColor = fieldBorderUnfocused,
+                    focusedLabelColor = glass.accentCyan,
+                    unfocusedLabelColor = glass.textSecondary,
+                    cursorColor = glass.accentCyan,
+                    focusedTextColor = glass.textPrimary,
+                    unfocusedTextColor = glass.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = confirmPassphrase,
+                onValueChange = { confirmPassphrase = it },
+                label = { Text("Confirm Passphrase") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = glass.accentCyan,
+                    unfocusedBorderColor = fieldBorderUnfocused,
+                    focusedLabelColor = glass.accentCyan,
+                    unfocusedLabelColor = glass.textSecondary,
+                    cursorColor = glass.accentCyan,
+                    focusedTextColor = glass.textPrimary,
+                    unfocusedTextColor = glass.textPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable
@@ -785,25 +865,14 @@ private fun PassphrasePromptDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val glass = LocalLiquidGlass.current
     var passphrase by remember { mutableStateOf("") }
-    AlertDialog(
+    LiquidGlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
-                    label = { Text("Vault Passphrase") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
+        title = title,
+        subtitle = subtitle,
         confirmButton = {
-            Button(
+            LiquidGlassButton(
                 onClick = { onConfirm(passphrase) },
                 enabled = passphrase.isNotBlank()
             ) {
@@ -811,7 +880,28 @@ private fun PassphrasePromptDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            LiquidGlassOutlinedButton(onClick = onDismiss) {
+                Text("Cancel", color = glass.textPrimary)
+            }
         }
-    )
+    ) {
+        val fieldBorderUnfocused = if (glass.isDark) glass.glassBorderHighlight else glass.accentCyan.copy(alpha = 0.48f)
+        OutlinedTextField(
+            value = passphrase,
+            onValueChange = { passphrase = it },
+            label = { Text("Vault Passphrase") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = glass.accentCyan,
+                unfocusedBorderColor = fieldBorderUnfocused,
+                focusedLabelColor = glass.accentCyan,
+                unfocusedLabelColor = glass.textSecondary,
+                cursorColor = glass.accentCyan,
+                focusedTextColor = glass.textPrimary,
+                unfocusedTextColor = glass.textPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

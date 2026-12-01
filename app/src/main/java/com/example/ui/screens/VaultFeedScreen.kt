@@ -1,13 +1,15 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
+import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,30 +39,40 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -71,42 +85,73 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.NotificationEntity
 import com.example.ui.components.AppAvatarBadge
+import com.example.ui.components.BrandHeader
 import com.example.ui.components.GlassStatusBadge
+import com.example.ui.components.LiquidGlassButton
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassOutlinedButton
 import com.example.ui.components.LiquidGlassPill
+import com.example.ui.components.PrivatePhotoViewerDialog
+import com.example.ui.components.liquidCardBlur
 import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.util.NotificationAccessIntents
+import com.example.ui.viewmodel.NotificationFeedItem
+import com.example.ui.viewmodel.VaultFeedUiState
 import com.example.ui.viewmodel.VaultFilter
-import com.example.ui.viewmodel.VaultUiState
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultFeedScreen(
-    uiState: VaultUiState,
-    bottomContentPadding: androidx.compose.ui.unit.Dp,
+    uiState: VaultFeedUiState,
+    bottomContentPadding: Dp,
     onSearchChange: (String) -> Unit,
     onSelectFilter: (VaultFilter) -> Unit,
     onClearPackageFilter: () -> Unit,
-    onSelectNotification: (NotificationEntity?) -> Unit,
+    onLoadMore: () -> Unit,
+    onSelectNotification: (NotificationFeedItem?) -> Unit,
     onToggleStar: (NotificationEntity) -> Unit,
     onDeleteNotification: (NotificationEntity) -> Unit,
     onTriggerTestNotification: () -> Unit,
     onLockVault: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onLoadPrivateBitmap: suspend (String?) -> Bitmap? = { null },
+    onDeletePrivatePhoto: (NotificationEntity) -> Unit = {},
+    onViewingPrivatePhotoChange: (Boolean) -> Unit = {},
+    onOpenStudio: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
     val clipboard = LocalClipboardManager.current
+    var viewerNotification by remember { mutableStateOf<NotificationEntity?>(null) }
 
-    val groupedNotifications = remember(uiState.filteredNotifications) {
-        groupNotificationsByDay(uiState.filteredNotifications)
+    DisposableEffect(viewerNotification != null) {
+        onViewingPrivatePhotoChange(viewerNotification != null)
+        onDispose {
+            onViewingPrivatePhotoChange(false)
+        }
+    }
+
+    // Trigger next SQLite page automatically when user scrolls near the end of loaded history
+    val shouldLoadMore by remember(uiState.hasMoreNotifications, uiState.loadedCount) {
+        derivedStateOf {
+            if (!uiState.hasMoreNotifications) return@derivedStateOf false
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            val totalItems = layoutInfo.totalItemsCount
+            totalItems > 0 && lastVisible >= totalItems - 10
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore, uiState.loadedCount) {
+        if (shouldLoadMore) {
+            onLoadMore()
+        }
     }
 
     Box(
@@ -114,6 +159,7 @@ fun VaultFeedScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
@@ -122,35 +168,16 @@ fun VaultFeedScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = 14.dp,
-                bottom = bottomContentPadding + 24.dp
+                bottom = bottomContentPadding + 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Top Brand Header
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = glass.textPrimary
-                        )
-                        Text(
-                            text = stringResource(R.string.vault_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = glass.textSecondary
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (uiState.privacySettings.hasPinConfigured) {
+            item(key = "header", contentType = "header") {
+                BrandHeader(
+                    subtitleTag = stringResource(R.string.vault_subtitle),
+                    trailingContent = {
+                        if (uiState.hasPinConfigured) {
                             LiquidGlassCard(
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
@@ -158,16 +185,35 @@ fun VaultFeedScreen(
                                 modifier = Modifier.testTag("lock_vault_button")
                             ) {
                                 Box(
-                                    modifier = Modifier.size(44.dp),
+                                    modifier = Modifier.size(42.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Lock,
                                         contentDescription = "Lock Vault",
-                                        tint = glass.accentCyan,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = glass.accentGold,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
+                            }
+                        }
+
+                        LiquidGlassCard(
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp),
+                            onClick = onOpenStudio,
+                            modifier = Modifier.testTag("open_studio_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Palette,
+                                    contentDescription = "Open EagleMira Studio",
+                                    tint = glass.accentCyan,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
                         }
 
@@ -180,11 +226,11 @@ fun VaultFeedScreen(
                             modifier = Modifier.testTag("test_capture_button")
                         )
                     }
-                }
+                )
             }
 
             // Live Listener Status / Onboarding Banner
-            item(key = "listener_banner") {
+            item(key = "listener_banner", contentType = "listener_banner") {
                 if (!uiState.isListenerEnabled) {
                     LiquidGlassCard(
                         elevated = true,
@@ -221,18 +267,18 @@ fun VaultFeedScreen(
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Android 13 Restricted Settings fix: 1) Tap Grant Access & tap EagleMira Noti-Vault (if greyed out, go back). 2) Tap Open App Info → ⋮ (top right) → Allow restricted settings. 3) Return to turn Notification Access ON.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.accentGold
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        LiquidGlassButton(
                             onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                )
+                                NotificationAccessIntents.openNotificationListenerSettings(context)
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = glass.accentCyan,
-                                contentColor = Color(0xFF050A18)
-                            ),
-                            shape = RoundedCornerShape(14.dp),
+                            accentColor = glass.accentCyan,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("grant_listener_access_button")
@@ -248,20 +294,45 @@ fun VaultFeedScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LiquidGlassOutlinedButton(
+                            onClick = {
+                                NotificationAccessIntents.openAppDetailsForRestrictedSettings(context)
+                            },
+                            accentColor = glass.accentGold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("open_app_info_restricted_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = glass.accentGold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Open App Info (Allow Restricted Settings)",
+                                color = glass.textPrimary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassStatusBadge(
-                            label = if (uiState.privacySettings.isCaptureEnabled) {
+                            label = if (uiState.isCaptureEnabled) {
                                 stringResource(R.string.listener_active)
                             } else {
                                 "Capture Paused"
                             },
-                            color = if (uiState.privacySettings.isCaptureEnabled) {
+                            color = if (uiState.isCaptureEnabled) {
                                 glass.statusSuccess
                             } else {
                                 glass.statusWarning
@@ -274,7 +345,7 @@ fun VaultFeedScreen(
                         if (uiState.starredCount > 0) {
                             GlassStatusBadge(
                                 label = "${uiState.starredCount} Starred",
-                                color = glass.accentViolet,
+                                color = glass.accentGold,
                                 icon = Icons.Filled.Star
                             )
                         }
@@ -282,11 +353,13 @@ fun VaultFeedScreen(
                 }
             }
 
-            // Liquid Search Bar
-            item(key = "search_bar") {
+            // iOS 26 Liquid Glass Search Capsule
+            item(key = "search_bar", contentType = "search_bar") {
                 LiquidGlassCard(
-                    shape = RoundedCornerShape(20.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    shape = CircleShape,
+                    elevated = true,
+                    accentBorderColor = if (glass.isDark) null else glass.glassBorderHighlight,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -342,13 +415,16 @@ fun VaultFeedScreen(
                 }
             }
 
-            // Filter Pills
-            item(key = "filters") {
-                LazyRow(
+            // Filter Pills (lightweight horizontalScroll avoids nested LazyLayout overhead)
+            item(key = "filters", contentType = "filters") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(VaultFilter.entries) { filter ->
+                    VaultFilter.entries.forEach { filter ->
                         LiquidGlassPill(
                             text = filter.label,
                             selected = uiState.activeFilter == filter,
@@ -359,7 +435,7 @@ fun VaultFeedScreen(
                             },
                             accentColor = when (filter) {
                                 VaultFilter.ALL -> glass.accentCyan
-                                VaultFilter.STARRED -> glass.statusWarning
+                                VaultFilter.STARRED -> glass.accentGold
                                 VaultFilter.REDACTED -> glass.accentViolet
                             },
                             onClick = { onSelectFilter(filter) },
@@ -368,113 +444,146 @@ fun VaultFeedScreen(
                     }
 
                     if (uiState.selectedPackageFilter != null) {
-                        item(key = "pkg_filter") {
-                            val appLabel = uiState.appSummaries
-                                .firstOrNull { it.packageName == uiState.selectedPackageFilter }
-                                ?.appName ?: uiState.selectedPackageFilter
-                            LiquidGlassPill(
-                                text = "App: $appLabel ✕",
-                                selected = true,
-                                accentColor = glass.accentIndigo,
-                                onClick = onClearPackageFilter
-                            )
-                        }
+                        val appLabel = uiState.selectedPackageAppName ?: uiState.selectedPackageFilter
+                        LiquidGlassPill(
+                            text = "App: $appLabel ✕",
+                            selected = true,
+                            accentColor = glass.accentIndigo,
+                            onClick = onClearPackageFilter
+                        )
                     }
                 }
             }
 
-            // Empty State or Grouped Feed
-            if (groupedNotifications.isEmpty()) {
-                item(key = "empty_state") {
+            // Empty State or Grouped Paged Feed
+            if (uiState.groupedSections.isEmpty()) {
+                item(key = "empty_state", contentType = "empty_state") {
+                    Spacer(modifier = Modifier.height(64.dp))
                     LiquidGlassCard(
-                        elevated = true,
-                        contentPadding = PaddingValues(0.dp),
+                        elevated = false,
+                        accentBorderColor = glass.accentGold.copy(alpha = 0.55f),
+                        contentPadding = PaddingValues(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_vault_hero),
-                                contentDescription = "Liquid Glass Vault Illustration",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                glass.backdropBase.copy(alpha = 0.85f)
-                                            )
-                                        )
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .border(
+                                        1.dp,
+                                        glass.accentGold.copy(alpha = 0.55f),
+                                        RoundedCornerShape(15.dp)
                                     )
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = if (uiState.searchQuery.isNotBlank() || uiState.selectedPackageFilter != null) {
-                                    "No matching notifications"
-                                } else {
-                                    stringResource(R.string.empty_vault_title)
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = glass.textPrimary
-                            )
-                            Text(
-                                text = if (uiState.searchQuery.isNotBlank() || uiState.selectedPackageFilter != null) {
-                                    "Try clearing your search query or switching filter pills."
-                                } else {
-                                    stringResource(R.string.empty_vault_subtitle)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = glass.textSecondary
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            OutlinedButton(
-                                onClick = onTriggerTestNotification,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.testTag("empty_test_capture_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = glass.accentCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.send_test_noti),
-                                    color = glass.textPrimary
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_launcher_art),
+                                    contentDescription = "EagleMira Noti-Vault Crest",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (uiState.searchQuery.isNotBlank() || uiState.selectedPackageFilter != null) {
+                                        "No matching notifications"
+                                    } else {
+                                        stringResource(R.string.empty_vault_title)
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = glass.textPrimary
+                                )
+                                GlassStatusBadge(
+                                    label = "EagleMira Active Shield",
+                                    color = glass.accentGold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = if (uiState.searchQuery.isNotBlank() || uiState.selectedPackageFilter != null) {
+                                "Try clearing your search query or switching filter pills."
+                            } else {
+                                stringResource(R.string.empty_vault_subtitle)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = glass.textSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        LiquidGlassOutlinedButton(
+                            onClick = onTriggerTestNotification,
+                            accentColor = glass.accentCyan,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("empty_test_capture_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NotificationsActive,
+                                contentDescription = null,
+                                tint = glass.accentCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.send_test_noti),
+                                color = glass.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
             } else {
-                groupedNotifications.forEach { (sectionLabel, items) ->
-                    item(key = "section_$sectionLabel") {
+                uiState.groupedSections.forEach { group ->
+                    item(key = "section_${group.label}", contentType = "section_header") {
                         Text(
-                            text = sectionLabel,
+                            text = group.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = glass.accentCyan,
+                            color = glass.accentGold,
                             modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                         )
                     }
-                    items(items, key = { it.id }) { notification ->
+                    items(
+                        items = group.items,
+                        key = { it.entity.id },
+                        contentType = { "notification_card" }
+                    ) { feedItem ->
+                        val onCardClick = remember(feedItem) {
+                            { onSelectNotification(feedItem) }
+                        }
+                        val onStarClick = remember(feedItem.entity) {
+                            { onToggleStar(feedItem.entity) }
+                        }
                         NotificationHistoryCard(
-                            item = notification,
-                            maskBody = uiState.privacySettings.maskPreviewsInList,
-                            onClick = { onSelectNotification(notification) },
-                            onToggleStar = { onToggleStar(notification) }
+                            item = feedItem,
+                            maskBody = uiState.maskPreviewsInList,
+                            onClick = onCardClick,
+                            onToggleStar = onStarClick
                         )
+                    }
+                }
+
+                if (uiState.hasMoreNotifications) {
+                    item(key = "load_more_footer", contentType = "load_more") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LiquidGlassPill(
+                                text = "Showing ${uiState.loadedCount} of ${uiState.filteredTotalCount} • Load More",
+                                selected = false,
+                                accentColor = glass.accentCyan,
+                                onClick = onLoadMore
+                            )
+                        }
                     }
                 }
             }
@@ -482,22 +591,59 @@ fun VaultFeedScreen(
     }
 
     // Glass Detail Bottom Sheet
-    val selected = uiState.selectedNotification
-    if (selected != null) {
+    val selectedFeedItem = uiState.selectedNotification
+    if (selectedFeedItem != null) {
+        val selected = selectedFeedItem.entity
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
+        val lightSheetBorder = remember(glass) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.96f),
+                    glass.accentCyan.copy(alpha = 0.42f),
+                    Color(0xFFBAE6FD).copy(alpha = 0.55f)
+                )
+            )
+        }
         ModalBottomSheet(
             onDismissRequest = { onSelectNotification(null) },
             sheetState = sheetState,
-            containerColor = if (glass.isDark) Color(0xFF0D1733) else Color(0xFFF6FAFF),
+            shape = sheetShape,
+            containerColor = if (glass.isDark) {
+                Color(0xFF0A1429).copy(alpha = 0.92f)
+            } else {
+                Color.Transparent
+            },
+            scrimColor = if (glass.isDark) {
+                BottomSheetDefaults.ScrimColor
+            } else {
+                Color(0xFF061022).copy(alpha = 0.24f)
+            },
+            dragHandle = if (glass.isDark) {
+                { BottomSheetDefaults.DragHandle() }
+            } else {
+                null
+            },
             contentColor = glass.textPrimary
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            val sheetBody: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = if (glass.isDark) 0.dp else 12.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (!glass.isDark) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(glass.textSecondary.copy(alpha = 0.34f))
+                        )
+                    }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -525,12 +671,15 @@ fun VaultFeedScreen(
                         Icon(
                             imageVector = if (selected.isStarred) Icons.Filled.Star else Icons.Outlined.StarOutline,
                             contentDescription = "Toggle star",
-                            tint = if (selected.isStarred) glass.statusWarning else glass.textSecondary
+                            tint = if (selected.isStarred) glass.accentGold else glass.textSecondary
                         )
                     }
                 }
 
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassCard(
+                    elevated = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
                         text = selected.title,
                         style = MaterialTheme.typography.titleMedium,
@@ -554,14 +703,89 @@ fun VaultFeedScreen(
                     }
                 }
 
+                if (selected.hasImageAttachment) {
+                    if (!selected.privateImagePath.isNullOrBlank()) {
+                        LiquidGlassCard(
+                            elevated = true,
+                            accentBorderColor = glass.accentGold,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Image,
+                                    contentDescription = null,
+                                    tint = glass.accentGold,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.photo_attached_badge),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = glass.textPrimary
+                                    )
+                                    Text(
+                                        text = "Stored privately inside EagleMira only (never in Gallery or Drive backups).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = glass.textSecondary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            LiquidGlassButton(
+                                onClick = { viewerNotification = selected },
+                                accentColor = glass.accentGold,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("open_private_photo_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Image,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.open_fullscreen_photo),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else {
+                        LiquidGlassCard(
+                            elevated = false,
+                            accentBorderColor = glass.glassBorderShadow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.photo_unavailable_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.textSecondary
+                            )
+                        }
+                    }
+                }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     GlassStatusBadge(
-                        label = formatFullDateTime(selected.postedAt),
+                        label = selectedFeedItem.fullDateTimeLabel,
                         color = glass.accentCyan
                     )
+                    if (selected.hasImageAttachment) {
+                        GlassStatusBadge(
+                            label = stringResource(R.string.photo_received_neutral),
+                            color = glass.accentGold,
+                            icon = Icons.Filled.Image
+                        )
+                    }
                     if (selected.deviceLabel.isNotBlank()) {
                         GlassStatusBadge(
                             label = selected.deviceLabel,
@@ -578,9 +802,10 @@ fun VaultFeedScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    LiquidGlassOutlinedButton(
                         onClick = {
                             val combined = buildString {
                                 append(selected.title)
@@ -592,19 +817,20 @@ fun VaultFeedScreen(
                             clipboard.setText(AnnotatedString(combined))
                             onShowMessage("Notification text copied to clipboard.")
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        accentColor = glass.accentCyan,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
                             contentDescription = null,
+                            tint = glass.accentCyan,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy")
+                        Text("Copy", color = glass.textPrimary)
                     }
 
-                    OutlinedButton(
+                    LiquidGlassOutlinedButton(
                         onClick = {
                             val launchIntent = context.packageManager
                                 .getLaunchIntentForPackage(selected.packageName)
@@ -614,16 +840,17 @@ fun VaultFeedScreen(
                                 onShowMessage("App cannot be launched on this device.")
                             }
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        accentColor = glass.accentIndigo,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = null,
+                            tint = glass.accentIndigo,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open App")
+                        Text("Open App", color = glass.textPrimary)
                     }
 
                     IconButton(
@@ -636,25 +863,74 @@ fun VaultFeedScreen(
                         )
                     }
                 }
+                }
+            }
+
+            if (glass.isDark) {
+                sheetBody()
+            } else {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidCardBlur(
+                            shape = sheetShape,
+                            tintColor = Color(0xFFEAF5FF).copy(alpha = 0.38f)
+                        )
+                        .drawBehind {
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.96f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                start = Offset(size.width * 0.12f, 1.2.dp.toPx()),
+                                end = Offset(size.width * 0.88f, 1.2.dp.toPx()),
+                                strokeWidth = 1.1.dp.toPx()
+                            )
+                        },
+                    shape = sheetShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.1.dp, lightSheetBorder)
+                ) {
+                    sheetBody()
+                }
             }
         }
+    }
+
+    val activeViewerTarget = viewerNotification
+    if (activeViewerTarget != null) {
+        PrivatePhotoViewerDialog(
+            appName = activeViewerTarget.appName,
+            title = activeViewerTarget.title,
+            imagePath = activeViewerTarget.privateImagePath,
+            onLoadBitmap = onLoadPrivateBitmap,
+            onDeletePhoto = {
+                onDeletePrivatePhoto(activeViewerTarget)
+                viewerNotification = null
+            },
+            onClose = { viewerNotification = null }
+        )
     }
 }
 
 @Composable
 private fun NotificationHistoryCard(
-    item: NotificationEntity,
+    item: NotificationFeedItem,
     maskBody: Boolean,
     onClick: () -> Unit,
     onToggleStar: () -> Unit
 ) {
     val glass = LocalLiquidGlass.current
+    val entity = item.entity
     LiquidGlassCard(
         onClick = onClick,
-        accentBorderColor = if (item.isStarred) glass.statusWarning else null,
+        accentBorderColor = if (entity.isStarred) glass.accentGold else null,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("notification_card_${item.id}")
+            .testTag("notification_card_${entity.id}")
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -662,8 +938,8 @@ private fun NotificationHistoryCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             AppAvatarBadge(
-                packageName = item.packageName,
-                appName = item.appName,
+                packageName = entity.packageName,
+                appName = entity.appName,
                 size = 44.dp
             )
 
@@ -676,8 +952,10 @@ private fun NotificationHistoryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val senderTag = entity.senderName
+                        .takeIf { it.isNotBlank() && !it.equals("Unknown Sender", ignoreCase = true) && !it.equals(entity.title, ignoreCase = true) }
                     Text(
-                        text = item.appName,
+                        text = if (senderTag != null) "${entity.appName} • $senderTag" else entity.appName,
                         style = MaterialTheme.typography.labelLarge,
                         color = glass.accentCyan,
                         maxLines = 1,
@@ -686,21 +964,21 @@ private fun NotificationHistoryCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = formatRelativeTime(item.postedAt),
+                        text = item.relativeTimeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = glass.textSecondary
                     )
                 }
 
                 Text(
-                    text = item.title,
+                    text = entity.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = glass.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (item.body.isNotBlank()) {
+                if (entity.body.isNotBlank()) {
                     if (maskBody) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -722,7 +1000,7 @@ private fun NotificationHistoryCard(
                         }
                     } else {
                         Text(
-                            text = item.body,
+                            text = entity.body,
                             style = MaterialTheme.typography.bodyMedium,
                             color = glass.textSecondary,
                             maxLines = 2,
@@ -731,20 +1009,27 @@ private fun NotificationHistoryCard(
                     }
                 }
 
-                if (item.isRedacted || item.deviceLabel.isNotBlank()) {
+                if (entity.isRedacted || entity.hasImageAttachment || entity.deviceLabel.isNotBlank()) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(top = 2.dp)
                     ) {
-                        if (item.isRedacted) {
+                        if (entity.hasImageAttachment) {
+                            GlassStatusBadge(
+                                label = stringResource(R.string.photo_attached_badge),
+                                color = glass.accentGold,
+                                icon = Icons.Filled.Image
+                            )
+                        }
+                        if (entity.isRedacted) {
                             GlassStatusBadge(
                                 label = stringResource(R.string.redacted_badge),
                                 color = glass.accentViolet
                             )
                         }
-                        if (item.deviceLabel.isNotBlank()) {
+                        if (entity.deviceLabel.isNotBlank()) {
                             GlassStatusBadge(
-                                label = item.deviceLabel,
+                                label = entity.deviceLabel,
                                 color = glass.accentIndigo
                             )
                         }
@@ -756,56 +1041,14 @@ private fun NotificationHistoryCard(
                 onClick = onToggleStar,
                 modifier = Modifier
                     .size(48.dp)
-                    .testTag("star_button_${item.id}")
+                    .testTag("star_button_${entity.id}")
             ) {
                 Icon(
-                    imageVector = if (item.isStarred) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    contentDescription = if (item.isStarred) "Unstar" else "Star",
-                    tint = if (item.isStarred) glass.statusWarning else glass.textSecondary
+                    imageVector = if (entity.isStarred) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    contentDescription = if (entity.isStarred) "Unstar" else "Star",
+                    tint = if (entity.isStarred) glass.accentGold else glass.textSecondary
                 )
             }
         }
     }
-}
-
-private fun groupNotificationsByDay(
-    items: List<NotificationEntity>
-): List<Pair<String, List<NotificationEntity>>> {
-    if (items.isEmpty()) return emptyList()
-    val today = mutableListOf<NotificationEntity>()
-    val yesterday = mutableListOf<NotificationEntity>()
-    val earlier = mutableListOf<NotificationEntity>()
-
-    val calNow = Calendar.getInstance()
-    val calItem = Calendar.getInstance()
-
-    items.forEach { item ->
-        calItem.timeInMillis = item.postedAt
-        when {
-            DateUtils.isToday(item.postedAt) -> today.add(item)
-            calNow.get(Calendar.YEAR) == calItem.get(Calendar.YEAR) &&
-                calNow.get(Calendar.DAY_OF_YEAR) - calItem.get(Calendar.DAY_OF_YEAR) == 1 -> yesterday.add(item)
-            else -> earlier.add(item)
-        }
-    }
-
-    return buildList {
-        if (today.isNotEmpty()) add("Today" to today)
-        if (yesterday.isNotEmpty()) add("Yesterday" to yesterday)
-        if (earlier.isNotEmpty()) add("Earlier" to earlier)
-    }
-}
-
-private fun formatRelativeTime(timestamp: Long): String {
-    val diff = System.currentTimeMillis() - timestamp
-    return when {
-        diff < DateUtils.MINUTE_IN_MILLIS -> "Just now"
-        diff < DateUtils.HOUR_IN_MILLIS -> "${diff / DateUtils.MINUTE_IN_MILLIS}m ago"
-        DateUtils.isToday(timestamp) -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
-        else -> SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(timestamp))
-    }
-}
-
-private fun formatFullDateTime(timestamp: Long): String {
-    return SimpleDateFormat("MMM d, yyyy • HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
 }

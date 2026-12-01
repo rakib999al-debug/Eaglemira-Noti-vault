@@ -34,11 +34,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.LiquidGlassButton
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.liquidCardBlur
 import com.example.ui.theme.LocalLiquidGlass
+import com.example.ui.theme.PlayfairFontFamily
 
 @Composable
 fun VaultLockScreen(
@@ -69,9 +80,44 @@ fun VaultLockScreen(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(CircleShape)
-                        .background(glass.accentCyan.copy(alpha = 0.16f))
-                        .border(1.dp, glass.accentCyan.copy(alpha = 0.5f), CircleShape),
+                        .then(
+                            if (glass.isDark) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(glass.accentCyan.copy(alpha = 0.16f))
+                                    .border(1.dp, glass.accentCyan.copy(alpha = 0.5f), CircleShape)
+                            } else {
+                                Modifier
+                                    .liquidCardBlur(
+                                        shape = CircleShape,
+                                        tintColor = glass.accentCyan.copy(alpha = 0.14f)
+                                    )
+                                    .border(
+                                        1.1.dp,
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.94f),
+                                                glass.accentCyan.copy(alpha = 0.55f)
+                                            )
+                                        ),
+                                        CircleShape
+                                    )
+                                    .drawBehind {
+                                        drawLine(
+                                            brush = Brush.horizontalGradient(
+                                                listOf(
+                                                    Color.Transparent,
+                                                    Color.White.copy(alpha = 0.90f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            start = Offset(size.width * 0.22f, 2.dp.toPx()),
+                                            end = Offset(size.width * 0.78f, 2.dp.toPx()),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                    }
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -82,11 +128,37 @@ fun VaultLockScreen(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
                         text = "EagleMira Noti-Vault",
                         style = MaterialTheme.typography.headlineSmall,
                         color = glass.textPrimary
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = glass.textSecondary
+                                )
+                            ) {
+                                append("Powered by ")
+                            }
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = PlayfairFontFamily,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (glass.isDark) glass.accentCyan else glass.textPrimary
+                                )
+                            ) {
+                                append("Mi.Ra")
+                            }
+                        }
                     )
                     Text(
                         text = "Enter your 4–6 digit Vault PIN to unlock",
@@ -194,23 +266,41 @@ fun VaultLockScreen(
 
                 if (pinInput.length >= 4) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(glass.accentCyan)
-                            .minimumInteractiveComponentSize()
-                            .clickable {
+                    if (glass.isDark) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(glass.accentCyan)
+                                .minimumInteractiveComponentSize()
+                                .clickable {
+                                    onSubmitPin(pinInput)
+                                    pinInput = ""
+                                }
+                                .padding(horizontal = 28.dp, vertical = 12.dp)
+                                .testTag("unlock_vault_button")
+                        ) {
+                            Text(
+                                text = "Unlock Vault",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF040914)
+                            )
+                        }
+                    } else {
+                        LiquidGlassButton(
+                            onClick = {
                                 onSubmitPin(pinInput)
                                 pinInput = ""
-                            }
-                            .padding(horizontal = 28.dp, vertical = 12.dp)
-                            .testTag("unlock_vault_button")
-                    ) {
-                        Text(
-                            text = "Unlock Vault",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = glass.backdropBase
-                        )
+                            },
+                            accentColor = glass.accentCyan,
+                            modifier = Modifier.testTag("unlock_vault_button")
+                        ) {
+                            Text(
+                                text = "Unlock Vault",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                        }
                     }
                 }
             }

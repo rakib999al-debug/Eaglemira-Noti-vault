@@ -8,8 +8,11 @@ import androidx.room.PrimaryKey
     tableName = "notifications",
     indices = [
         Index(value = ["contentHash", "postedAt"], unique = true),
-        Index(value = ["packageName"]),
-        Index(value = ["postedAt"])
+        Index(value = ["packageName", "postedAt"]),
+        Index(value = ["postedAt"]),
+        Index(value = ["isStarred", "postedAt"]),
+        Index(value = ["isRedacted", "postedAt"]),
+        Index(value = ["packageName", "conversationId", "postedAt"])
     ]
 )
 data class NotificationEntity(
@@ -26,5 +29,14 @@ data class NotificationEntity(
     val isStarred: Boolean = false,
     val isRedacted: Boolean = false,
     val contentHash: String,
-    val deviceLabel: String = ""
+    val deviceLabel: String = "",
+    val hasImageAttachment: Boolean = false,
+    val privateImagePath: String? = null,
+    val senderName: String = "",
+    val conversationId: String = "",
+    val conversationTitle: String = "",
+    val shortcutId: String = "",
+    val isGroupConversation: Boolean = false,
+    val groupKey: String = "",
+    val isRemovedFromShade: Boolean = false
 )

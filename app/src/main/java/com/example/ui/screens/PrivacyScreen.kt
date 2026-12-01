@@ -1,8 +1,7 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,29 +19,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,27 +60,37 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.preferences.ThemeMode
+import com.example.ui.components.BrandHeader
 import com.example.ui.components.GlassStatusBadge
+import com.example.ui.components.LiquidGlassButton
 import com.example.ui.components.LiquidGlassCard
+import com.example.ui.components.LiquidGlassDialog
+import com.example.ui.components.LiquidGlassOutlinedButton
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.theme.LocalLiquidGlass
-import com.example.ui.viewmodel.VaultUiState
+import com.example.ui.util.NotificationAccessIntents
+import com.example.ui.viewmodel.PrivacyUiState
 
 @Composable
 fun PrivacyScreen(
-    uiState: VaultUiState,
+    uiState: PrivacyUiState,
     bottomContentPadding: Dp,
     onRequestPostNotificationPermission: () -> Unit,
     onSetCaptureEnabled: (Boolean) -> Unit,
     onSetIgnoreOngoing: (Boolean) -> Unit,
     onSetRedactOtp: (Boolean) -> Unit,
     onSetMaskPreviews: (Boolean) -> Unit,
+    onSetInAppAnimationsEnabled: (Boolean) -> Unit = {},
+    onSetOutsideGlassBannerEnabled: (Boolean) -> Unit = {},
+    onSetScreenPrivacyEnabled: (Boolean) -> Unit = {},
     onSetRetentionDays: (Int) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onConfigurePin: (String) -> Unit,
     onDisablePin: () -> Unit,
     onClearNonStarred: () -> Unit,
-    onWipeAll: () -> Unit
+    onWipeAll: () -> Unit,
+    onOpenStudio: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
@@ -93,6 +102,7 @@ fun PrivacyScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
@@ -101,27 +111,61 @@ fun PrivacyScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = 14.dp,
-                bottom = bottomContentPadding + 24.dp
+                bottom = bottomContentPadding + 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(key = "privacy_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.privacy_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = glass.textPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.privacy_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.textSecondary
-                    )
+            item(key = "privacy_header", contentType = "header") {
+                BrandHeader(
+                    subtitleTag = stringResource(R.string.privacy_subtitle)
+                )
+            }
+
+            // EagleMira Theme & Liquid Notification Card Studio Entry
+            item(key = "studio_launch_card", contentType = "glass_card") {
+                LiquidGlassCard(
+                    elevated = true,
+                    accentBorderColor = glass.accentCyan.copy(alpha = 0.65f),
+                    onClick = onOpenStudio,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("privacy_open_studio_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = null,
+                            tint = glass.accentCyan,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.studio_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = glass.textPrimary
+                            )
+                            Text(
+                                text = "Customize wallpapers, Liquid Glass, fonts & Eagle Liquid Notification Card",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.textSecondary
+                            )
+                        }
+                        LiquidGlassPill(
+                            text = "Open Studio",
+                            selected = true,
+                            accentColor = glass.accentCyan,
+                            onClick = onOpenStudio
+                        )
+                    }
                 }
             }
 
             // Android 13 & Listener Permissions Diagnostics
-            item(key = "permissions_card") {
+            item(key = "permissions_card", contentType = "glass_card") {
                 LiquidGlassCard(
                     elevated = true,
                     modifier = Modifier.fillMaxWidth()
@@ -160,11 +204,34 @@ fun PrivacyScreen(
                             selected = !uiState.isListenerEnabled,
                             accentColor = if (uiState.isListenerEnabled) glass.statusSuccess else glass.statusWarning,
                             onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                )
-                            }
+                                NotificationAccessIntents.openNotificationListenerSettings(context)
+                            },
+                            modifier = Modifier.testTag("privacy_enable_listener_pill")
                         )
+                    }
+
+                    if (!uiState.isListenerEnabled) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Android 13 Restricted Settings: If toggle is greyed out after sideloading, tap Enable once, go back, tap Open App Info → ⋮ (top right) → Allow restricted settings, then enable Notification Access.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.accentGold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LiquidGlassOutlinedButton(
+                            onClick = {
+                                NotificationAccessIntents.openAppDetailsForRestrictedSettings(context)
+                            },
+                            accentColor = glass.accentGold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("privacy_open_app_info_button")
+                        ) {
+                            Text(
+                                text = "Open App Info (Allow Restricted Settings)",
+                                color = glass.textPrimary
+                            )
+                        }
                     }
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -210,7 +277,7 @@ fun PrivacyScreen(
             }
 
             // Vault Lock & Privacy Shield Toggles
-            item(key = "shield_toggles") {
+            item(key = "shield_toggles", contentType = "glass_card") {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -262,11 +329,144 @@ fun PrivacyScreen(
                         onCheckedChange = onSetIgnoreOngoing,
                         testTag = "toggle_ignore_ongoing"
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    PrivacyToggleRow(
+                        icon = Icons.Filled.Screenshot,
+                        title = "Recent Apps & Screenshot Privacy",
+                        subtitle = "Enable Android FLAG_SECURE to hide screen previews in Recents and block screenshots",
+                        checked = uiState.privacySettings.screenPrivacyEnabled,
+                        onCheckedChange = onSetScreenPrivacyEnabled,
+                        testTag = "toggle_screen_privacy"
+                    )
+                }
+            }
+
+            // Dual Notification Animation Controls (Inside Water Drop + Outside Glass Banner)
+            item(key = "animations_card", contentType = "glass_card") {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Live Notification Animations",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = glass.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    PrivacyToggleRow(
+                        icon = Icons.Filled.WaterDrop,
+                        title = "In-App Water Drop Reveal",
+                        subtitle = "Show droplet ripple into Liquid Glass card inside EagleMira (auto-simplifies on Battery Saver)",
+                        checked = uiState.privacySettings.inAppAnimationsEnabled,
+                        onCheckedChange = onSetInAppAnimationsEnabled,
+                        testTag = "toggle_in_app_animations"
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    PrivacyToggleRow(
+                        icon = Icons.Filled.Layers,
+                        title = "Outside-App Floating Glass Banner",
+                        subtitle = "Optional floating Liquid Glass banner outside EagleMira (never displays photo thumbnails)",
+                        checked = uiState.privacySettings.outsideGlassBannerEnabled,
+                        onCheckedChange = onSetOutsideGlassBannerEnabled,
+                        testTag = "toggle_outside_glass_banner"
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Display Over Other Apps Permission",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = glass.textPrimary
+                            )
+                            Text(
+                                text = if (uiState.hasOverlayPermission) {
+                                    "Overlay permission granted for outside banner"
+                                } else {
+                                    "Required only if you enable the outside floating banner"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glass.textSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (uiState.hasOverlayPermission) {
+                            GlassStatusBadge(
+                                label = "Granted",
+                                color = glass.statusSuccess
+                            )
+                        } else {
+                            LiquidGlassPill(
+                                text = "Allow Overlay",
+                                selected = uiState.privacySettings.outsideGlassBannerEnabled,
+                                accentColor = glass.accentCyan,
+                                onClick = {
+                                    NotificationAccessIntents.openOverlayPermissionSettings(context)
+                                },
+                                modifier = Modifier.testTag("grant_overlay_permission_pill")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Infinix / XOS Battery & Listener Reliability Guide
+            item(key = "battery_guide_card", contentType = "glass_card") {
+                LiquidGlassCard(
+                    accentBorderColor = glass.accentCyan.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = glass.accentCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Infinix / XOS Battery Reliability",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = glass.textPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "EagleMira uses Android's event-driven NotificationListenerService (no background polling or wake locks). To prevent XOS 13 from sleeping the listener:\n• Set Battery optimization to Unrestricted / Don't optimize.\n• In Phone Master → Power Marathon / Auto-Start, allow EagleMira Noti-Vault.\n• Lock EagleMira in Recent Apps if XOS clears background tasks.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = glass.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LiquidGlassOutlinedButton(
+                        onClick = {
+                            NotificationAccessIntents.openBatteryOptimizationSettings(context)
+                        },
+                        accentColor = glass.accentCyan,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_battery_settings_button")
+                    ) {
+                        Text(
+                            text = "Open Battery Optimization Settings",
+                            color = glass.textPrimary
+                        )
+                    }
                 }
             }
 
             // Vault PIN Lock Card
-            item(key = "pin_lock_card") {
+            item(key = "pin_lock_card", contentType = "glass_card") {
                 LiquidGlassCard(
                     accentBorderColor = if (uiState.privacySettings.hasPinConfigured) glass.accentCyan else null,
                     modifier = Modifier.fillMaxWidth()
@@ -284,7 +484,7 @@ fun PrivacyScreen(
                             Icon(
                                 imageVector = Icons.Filled.Lock,
                                 contentDescription = null,
-                                tint = glass.accentCyan
+                                tint = glass.accentGold
                             )
                             Column {
                                 Text(
@@ -305,14 +505,12 @@ fun PrivacyScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         if (uiState.privacySettings.hasPinConfigured) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                LiquidGlassPill(
-                                    text = "Disable",
-                                    selected = false,
-                                    accentColor = glass.statusDanger,
-                                    onClick = onDisablePin
-                                )
-                            }
+                            LiquidGlassPill(
+                                text = "Disable",
+                                selected = false,
+                                accentColor = glass.statusDanger,
+                                onClick = onDisablePin
+                            )
                         } else {
                             LiquidGlassPill(
                                 text = "Set PIN",
@@ -327,7 +525,7 @@ fun PrivacyScreen(
             }
 
             // Retention Policy & Liquid Glass Theme
-            item(key = "retention_theme_card") {
+            item(key = "retention_theme_card", contentType = "glass_card") {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -342,9 +540,16 @@ fun PrivacyScreen(
                         color = glass.textSecondary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    val retentionOptions = listOf(7 to "7 Days", 30 to "30 Days", 90 to "90 Days", 0 to "Forever")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(retentionOptions) { (days, label) ->
+                    val retentionOptions = remember {
+                        listOf(7 to "7 Days", 30 to "30 Days", 90 to "90 Days", 0 to "Forever")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        retentionOptions.forEach { (days, label) ->
                             LiquidGlassPill(
                                 text = label,
                                 selected = uiState.privacySettings.retentionDays == days,
@@ -363,7 +568,7 @@ fun PrivacyScreen(
                         Icon(
                             imageVector = Icons.Filled.Palette,
                             contentDescription = null,
-                            tint = glass.accentViolet,
+                            tint = glass.accentGold,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -373,12 +578,17 @@ fun PrivacyScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ThemeMode.entries) { mode ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
                             LiquidGlassPill(
                                 text = mode.label,
                                 selected = uiState.privacySettings.themeMode == mode,
-                                accentColor = glass.accentViolet,
+                                accentColor = glass.accentGold,
                                 onClick = { onSetThemeMode(mode) }
                             )
                         }
@@ -387,7 +597,7 @@ fun PrivacyScreen(
             }
 
             // Data Hygiene
-            item(key = "hygiene_card") {
+            item(key = "hygiene_card", contentType = "glass_card") {
                 LiquidGlassCard(
                     accentBorderColor = glass.statusDanger,
                     modifier = Modifier.fillMaxWidth()
@@ -402,9 +612,9 @@ fun PrivacyScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        LiquidGlassOutlinedButton(
                             onClick = onClearNonStarred,
-                            shape = RoundedCornerShape(14.dp),
+                            accentColor = if (glass.isDark) glass.glassBorderHighlight else glass.accentCyan.copy(alpha = 0.55f),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
@@ -412,13 +622,10 @@ fun PrivacyScreen(
                                 color = glass.textPrimary
                             )
                         }
-                        Button(
+                        LiquidGlassButton(
                             onClick = { showWipeConfirmDialog = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = glass.statusDanger,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
+                            accentColor = glass.statusDanger,
+                            contentColor = Color.White,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -440,37 +647,12 @@ fun PrivacyScreen(
         var confirmPin by remember { mutableStateOf("") }
         val isValid = pin.length in 4..6 && pin.all { it.isDigit() } && pin == confirmPin
 
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showPinSetupDialog = false },
-            title = { Text("Configure Vault PIN") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Choose a 4 to 6 digit numeric PIN to lock EagleMira Noti-Vault.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(
-                        value = pin,
-                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
-                        label = { Text("PIN (4–6 digits)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = confirmPin,
-                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) confirmPin = it },
-                        label = { Text("Confirm PIN") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
+            title = "Configure Vault PIN",
+            subtitle = "Choose a 4 to 6 digit numeric PIN to lock EagleMira Noti-Vault.",
             confirmButton = {
-                Button(
+                LiquidGlassButton(
                     onClick = {
                         onConfigurePin(pin)
                         showPinSetupDialog = false
@@ -481,37 +663,76 @@ fun PrivacyScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPinSetupDialog = false }) {
-                    Text("Cancel")
+                LiquidGlassOutlinedButton(onClick = { showPinSetupDialog = false }) {
+                    Text("Cancel", color = glass.textPrimary)
                 }
             }
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val fieldBorderUnfocused = if (glass.isDark) glass.glassBorderHighlight else glass.accentCyan.copy(alpha = 0.48f)
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pin = it },
+                    label = { Text("PIN (4–6 digits)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = glass.accentCyan,
+                        unfocusedBorderColor = fieldBorderUnfocused,
+                        focusedLabelColor = glass.accentCyan,
+                        unfocusedLabelColor = glass.textSecondary,
+                        cursorColor = glass.accentCyan,
+                        focusedTextColor = glass.textPrimary,
+                        unfocusedTextColor = glass.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) confirmPin = it },
+                    label = { Text("Confirm PIN") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = glass.accentCyan,
+                        unfocusedBorderColor = fieldBorderUnfocused,
+                        focusedLabelColor = glass.accentCyan,
+                        unfocusedLabelColor = glass.textSecondary,
+                        cursorColor = glass.accentCyan,
+                        focusedTextColor = glass.textPrimary,
+                        unfocusedTextColor = glass.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 
     if (showWipeConfirmDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showWipeConfirmDialog = false },
-            title = { Text("Wipe Entire Local Vault?") },
-            text = {
-                Text("This permanently deletes all locally stored notifications, including starred items. Export a snapshot first if you want a backup.")
-            },
+            title = "Wipe Entire Local Vault?",
+            subtitle = "This permanently deletes all locally stored notifications, including starred items. Export a snapshot first if you want a backup.",
             confirmButton = {
-                Button(
+                LiquidGlassButton(
                     onClick = {
                         onWipeAll()
                         showWipeConfirmDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = glass.statusDanger)
+                    accentColor = glass.statusDanger,
+                    contentColor = Color.White
                 ) {
                     Text("Wipe All")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showWipeConfirmDialog = false }) {
-                    Text("Cancel")
+                LiquidGlassOutlinedButton(onClick = { showWipeConfirmDialog = false }) {
+                    Text("Cancel", color = glass.textPrimary)
                 }
             }
-        )
+        ) {}
     }
 }
 
@@ -552,7 +773,7 @@ private fun PrivacyToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF050A18),
+                checkedThumbColor = if (glass.isDark) Color(0xFF040914) else Color.White,
                 checkedTrackColor = glass.accentCyan
             ),
             modifier = Modifier.testTag(testTag)

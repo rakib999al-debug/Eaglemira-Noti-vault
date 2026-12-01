@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Crisp geometric Eagle & Bell Crest Vector for Eagle Liquid Card & Artwork presets -->
+    <path
+        android:fillColor="#E2F4FF"
+        android:pathData="M10,28 L34,42 L28,50 L14,40 Z M86,28 L62,42 L68,50 L82,40 Z M18,46 L36,54 L31,61 L20,54 Z M78,46 L60,54 L65,61 L76,54 Z M48,18 L55,26 L51,29 L53,34 L43,34 L45,29 L41,26 Z" />
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M24,33 L40,46 L35,54 L22,42 Z M72,33 L56,46 L61,54 L74,42 Z M48,66 L58,76 L48,84 L38,76 Z" />
+    <path
+        android:fillColor="#F5C451"
+        android:pathData="M48,34 C46.3,34 45,35.3 45,37 V38.5 C39.5,39.9 36,44.6 36,50.5 V59 L32,63.5 V66 H64 V63.5 L60,59 V50.5 C60,44.6 56.5,39.9 51,38.5 V37 C51,35.3 49.7,34 48,34 Z M43.5,68.5 C44.2,70.8 45.9,72 48,72 C50.1,72 51.8,70.8 52.5,68.5 Z" />
+</vector>

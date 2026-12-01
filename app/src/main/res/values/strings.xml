@@ -1,16 +1,20 @@
 <resources>
     <string name="app_name">EagleMira Noti-Vault</string>
     <string name="listener_service_name">EagleMira Noti-Vault Listener</string>
+    <string name="powered_by_prefix">Powered by </string>
+    <string name="brand_mira">Mi.Ra</string>
+    <string name="powered_by_mira_inline">Powered by Mi.Ra</string>
 
     <!-- Navigation -->
     <string name="nav_vault">Vault</string>
     <string name="nav_apps">Apps</string>
+    <string name="nav_stats">Stats</string>
     <string name="nav_sync">Sync</string>
     <string name="nav_privacy">Privacy</string>
 
     <!-- Vault Screen -->
     <string name="vault_subtitle">All-App Notification Archive</string>
-    <string name="search_placeholder">Search apps, titles, or messages…</string>
+    <string name="search_placeholder">Search apps, senders, or messages…</string>
     <string name="filter_all">All</string>
     <string name="filter_starred">Starred</string>
     <string name="filter_redacted">Redacted</string>
@@ -24,11 +28,15 @@
     <string name="incognito_masked_body">Protected by Incognito Preview — tap card to reveal</string>
     <string name="redacted_badge">OTP Redacted</string>
 
-    <!-- Apps Screen -->
-    <string name="apps_title">App Telemetry &amp; Filters</string>
-    <string name="apps_subtitle">Inspect captured volume or exclude apps from local archival</string>
+    <!-- Apps & Categories Hub -->
+    <string name="apps_title">Smart Categories &amp; Apps</string>
+    <string name="apps_subtitle">Browse Categories → Apps → Conversations, or manage exclusions</string>
     <string name="empty_apps_title">No App Activity Yet</string>
-    <string name="empty_apps_subtitle">Once notifications arrive, you can filter history or exclude specific apps here.</string>
+    <string name="empty_apps_subtitle">Once notifications arrive, apps are grouped automatically into categories and conversation threads here.</string>
+
+    <!-- Analytics Screen -->
+    <string name="stats_title">Notification Analytics</string>
+    <string name="stats_subtitle">Activity trends, category distribution, top apps &amp; active senders</string>
 
     <!-- Sync & Backup Screen -->
     <string name="default_web_client_id" translatable="false">661102762168-j8ud8s8uo85em5f6dgh2mapciun43ah3.apps.googleusercontent.com</string>
@@ -46,4 +54,16 @@
     <string name="privacy_subtitle">Zero-knowledge local controls &amp; Android 13 permissions</string>
     <string name="test_channel_name">Vault Capture Diagnostics</string>
     <string name="test_channel_desc">Local diagnostic notifications used to verify real-time archival.</string>
+
+    <!-- Studio -->
+    <string name="studio_title">EagleMira Studio</string>
+    <string name="studio_subtitle">Customize Liquid Glass theme, fonts, wallpaper &amp; Eagle Notification Card</string>
+
+    <!-- Private Photo & Animation Strings -->
+    <string name="photo_received_neutral">Photo received</string>
+    <string name="photo_attached_badge">Photo Attached</string>
+    <string name="open_fullscreen_photo">View Private Photo</string>
+    <string name="hide_photo_content">Hide Content</string>
+    <string name="show_photo_content">Reveal Photo</string>
+    <string name="photo_unavailable_note">This app signaled a photo notification but did not expose an accessible image preview through Android notification data.</string>
 </resources>
